@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -40,7 +41,7 @@ namespace BaleDesktop
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
         TitleStrip header;
-        ToolStripButton maximizeButton, closeButton;
+        ToolStripButton maximizeButton, closeButton, muteButton;
         ToolStripDropDownButton accountButton, menuButton;
         string headerMode = "auto";               // "auto" = follow Bale's theme, "green"
         Color headerBack = BaleLight, headerFore = Color.Black, menuBack = Color.White, menuFore = Color.Black;
@@ -111,6 +112,16 @@ namespace BaleDesktop
             Themed(accountButton.DropDown, RightToLeft.Yes);
             accountButton.DropDown.ImageScalingSize = new Size(S(28), S(28));
 
+            muteButton = new ToolStripButton
+            {
+                Font = new Font(Glyphs, 10.5f),
+                AutoSize = false,
+                Size = new Size(S(36), S(BarHeight)),
+                Margin = new Padding(0, 0, S(4), 0),
+                ToolTipText = "اعلان‌های این حساب روشن است",
+            };
+            muteButton.Click += (s, e) => ToggleMute();
+
             // Right side, listed from the window edge inwards.
             var minimize = Caption("\uE921", "کوچک کردن", (s, e) => WindowState = FormWindowState.Minimized);
             maximizeButton = Caption("\uE922", "بزرگ کردن", (s, e) =>
@@ -155,7 +166,7 @@ namespace BaleDesktop
             };
             nationalButton.CheckedChanged += (s, e) => { ApplyHeaderTheme(); NationalToggled(); };
 
-            header.Items.AddRange(new ToolStripItem[] { logo, accountButton,
+            header.Items.AddRange(new ToolStripItem[] { logo, accountButton, muteButton,
                                                         closeButton, maximizeButton, minimize, menuButton, reload, nationalButton });
             ApplyHeaderTheme();
         }
@@ -249,6 +260,13 @@ namespace BaleDesktop
             accountButton.Image?.Dispose();
             accountButton.Image = Avatar(active, S(24), StatusColor());
             accountButton.ToolTipText = active.name + " — " + (session?.Status ?? "در حال اتصال…") + "\nتغییر حساب";
+            if (muteButton != null)
+            {
+                muteButton.Text = active.muted ? "\uE74F" : "\uE767";
+                muteButton.ToolTipText = active.muted
+                    ? "اعلان‌های «" + active.name + "» قطع است؛ برای روشن کردن کلیک کنید"
+                    : "اعلان‌های «" + active.name + "» روشن است؛ برای قطع کردن کلیک کنید";
+            }
 
             var items = accountButton.DropDownItems;
             foreach (ToolStripItem old in items) old.Image?.Dispose();
@@ -281,6 +299,21 @@ namespace BaleDesktop
             items.Add(new ToolStripMenuItem("تغییر نام «" + active.name + "»", null, (sender, e) => ProfileDialog(true)));
             ApplyMenuColors(accountButton.DropDown);
             this.header.Invalidate();
+        }
+
+        void ToggleMute()
+        {
+            var profile = profiles.Get(profiles.Active);
+            var muted = !profile.muted;
+            try { profiles.SetMuted(profile.id, muted); }
+            catch (IOException)
+            {
+                ShowToast("تنظیم ذخیره نشد؛ فضای دیسک و دسترسی پوشه را بررسی کنید.", 5, false);
+                return;
+            }
+            RefreshPicker();
+            ShowToast(muted ? "اعلان‌های «" + profile.name + "» قطع شد"
+                            : "اعلان‌های «" + profile.name + "» روشن شد", 3, false);
         }
 
         // ---------- colours ----------

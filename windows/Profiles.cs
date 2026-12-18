@@ -12,6 +12,7 @@ namespace BaleDesktop
     {
         public string id { get; set; }
         public string name { get; set; }
+        public bool muted { get; set; }
     }
 
     sealed class ProfileFile
@@ -34,7 +35,7 @@ namespace BaleDesktop
             path = Path.Combine(dataRoot, "profiles.json");
             if (!File.Exists(path))
             {
-                Items = new List<Profile> { new Profile { id = "default", name = "حساب اصلی" } };
+                Items = new List<Profile> { new Profile { id = "default", name = "حساب اصلی", muted = false } };
                 Active = "default";
                 Save();
                 return;
@@ -73,11 +74,20 @@ namespace BaleDesktop
 
         public string Add(string name)
         {
-            var item = new Profile { id = Guid.NewGuid().ToString("N"), name = CheckName(name) };
+            var item = new Profile { id = Guid.NewGuid().ToString("N"), name = CheckName(name), muted = false };
             Items.Add(item);
             try { Save(); }
             catch { Items.Remove(item); throw; }
             return item.id;
+        }
+
+        public void SetMuted(string id, bool muted)
+        {
+            var item = Get(id);
+            var previous = item.muted;
+            item.muted = muted;
+            try { Save(); }
+            catch { item.muted = previous; throw; }
         }
 
         public void Rename(string id, string name)

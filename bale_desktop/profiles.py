@@ -20,12 +20,15 @@ class ProfileStore:
                 if (not self.items or len(ids) != len(set(ids)) or 'default' not in ids
                         or self.active not in ids or any(not self.valid_id(i) for i in ids)
                         or any(not isinstance(p['name'], str) or not p['name'].strip()
-                               or len(p['name']) > 32 for p in self.items)):
+                               or len(p['name']) > 32 for p in self.items)
+                        or any(not isinstance(p.get('muted', False), bool) for p in self.items)):
                     raise ValueError('Invalid profile configuration')
+                for item in self.items:
+                    item.setdefault('muted', False)
             except (ValueError, KeyError, TypeError) as error:
                 raise ValueError('فهرست پروفایل‌ها قابل خواندن نیست؛ فایل profiles.json را بررسی کنید.') from error
         else:
-            self.items = [{'id': 'default', 'name': 'حساب اصلی'}]
+            self.items = [{'id': 'default', 'name': 'حساب اصلی', 'muted': False}]
             self.active = 'default'
             self.save()
 
@@ -53,7 +56,7 @@ class ProfileStore:
         return name
 
     def add(self, name):
-        item = {'id': uuid4().hex, 'name': self.check_name(name)}
+        item = {'id': uuid4().hex, 'name': self.check_name(name), 'muted': False}
         self.items.append(item)
         try:
             self.save()
@@ -61,6 +64,16 @@ class ProfileStore:
             self.items.pop()
             raise
         return item['id']
+
+    def set_muted(self, profile_id, muted):
+        item = self.get(profile_id)
+        previous = item.get('muted', False)
+        item['muted'] = bool(muted)
+        try:
+            self.save()
+        except OSError:
+            item['muted'] = previous
+            raise
 
     def rename(self, profile_id, name):
         item = self.get(profile_id)

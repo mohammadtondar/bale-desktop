@@ -227,6 +227,11 @@ class BaleApplication(Gtk.Application):
         renderer.set_property('max-width-chars', 14)
         self.profile_picker.connect('changed', self.profile_changed)
         self.header.pack_end(self.profile_picker)
+        self.mute_button = Gtk.ToggleButton()
+        self.mute_button.set_relief(Gtk.ReliefStyle.NONE)
+        self.mute_button.set_focus_on_click(False)
+        self.mute_button.connect('toggled', self.mute_toggled)
+        self.header.pack_end(self.mute_button)
         add = Gtk.Button.new_from_icon_name('list-add-symbolic', Gtk.IconSize.MENU)
         add.set_tooltip_text('افزودن حساب')
         add.connect('clicked', lambda *_: self.profile_dialog())
@@ -266,10 +271,39 @@ class BaleApplication(Gtk.Application):
             self.profile_picker.append(item['id'], item['name'])
         self.profile_picker.set_active_id(self.profiles.active)
         self.updating_profiles = False
+        self.refresh_mute_button()
 
     def profile_changed(self, picker):
         if not getattr(self, 'updating_profiles', False) and picker.get_active_id():
             self.switch_profile(picker.get_active_id())
+
+    def refresh_mute_button(self):
+        if not getattr(self, 'mute_button', None):
+            return
+        muted = bool(self.profiles.get(self.profiles.active).get('muted', False))
+        self.updating_mute = True
+        self.mute_button.set_active(muted)
+        self.mute_button.set_image(Gtk.Image.new_from_icon_name(
+            'audio-volume-muted-symbolic' if muted else 'audio-volume-high-symbolic', Gtk.IconSize.MENU))
+        self.mute_button.set_tooltip_text(
+            'اعلان‌های این حساب قطع است؛ برای روشن کردن کلیک کنید' if muted
+            else 'اعلان‌های این حساب روشن است؛ برای قطع کردن کلیک کنید')
+        self.updating_mute = False
+
+    def mute_toggled(self, button):
+        if getattr(self, 'updating_mute', False):
+            return
+        muted = button.get_active()
+        profile = self.profiles.get(self.profiles.active)
+        try:
+            self.profiles.set_muted(profile['id'], muted)
+        except OSError:
+            self.show_toast('تنظیم ذخیره نشد؛ فضای دیسک و دسترسی پوشه را بررسی کنید.', 5, downloads=False)
+            self.refresh_mute_button()
+            return
+        self.refresh_mute_button()
+        self.show_toast('اعلان‌های «%s» %s' % (profile['name'], 'قطع شد' if muted else 'روشن شد'),
+                        3, downloads=False)
 
     def profile_dialog(self, rename=False):
         dialog = Gtk.Dialog(title='تغییر نام پروفایل' if rename else 'افزودن حساب',
@@ -319,6 +353,7 @@ class BaleApplication(Gtk.Application):
         self.stack.set_visible_child_name(profile_id)
         if self.profile_picker.get_active_id() != profile_id:
             self.refresh_profiles()
+        self.refresh_mute_button()
         self.window.set_title('بله — ' + self.profiles.get(profile_id)['name'])
         self.status.set_tooltip_text(self.sessions[profile_id]['status'])
         self.update_background()
@@ -442,6 +477,8 @@ class BaleApplication(Gtk.Application):
             pass
 
     def add_notification(self, profile_id, item):
+        if self.profiles.get(profile_id).get('muted', False):
+            return
         key = profile_id + ':' + item['id']
         if key in self.notification_ids:
             return

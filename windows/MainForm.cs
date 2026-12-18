@@ -438,6 +438,7 @@ namespace BaleDesktop
 
         void Notify(string profileId, string id, string title, string body)
         {
+            if (profiles.Get(profileId).muted) return;
             var key = profileId + ":" + id;
             if (!notified.Add(key)) return;
             notifiedOrder.Enqueue(key);

@@ -53,3 +53,28 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(StopIteration):
             self.store.storage('../escape')
         self.assertEqual(self.store.active, 'default')
+
+    def test_mute_persists_per_profile(self):
+        work = self.store.add('کاری')
+        self.assertFalse(self.store.get('default')['muted'])
+        self.assertFalse(self.store.get(work)['muted'])
+        self.store.set_muted(work, True)
+        self.assertTrue(self.store.get(work)['muted'])
+        self.assertFalse(self.store.get('default')['muted'])
+        restored = ProfileStore(self.data, self.cache)
+        self.assertTrue(restored.get(work)['muted'])
+        self.assertFalse(restored.get('default')['muted'])
+        restored.set_muted(work, False)
+        self.assertFalse(ProfileStore(self.data, self.cache).get(work)['muted'])
+
+    def test_old_config_without_mute_loads_unmuted(self):
+        self.store.path.write_text(json.dumps(
+            {'active': 'default', 'profiles': [{'id': 'default', 'name': 'حساب اصلی'}]}))
+        restored = ProfileStore(self.data, self.cache)
+        self.assertFalse(restored.get('default')['muted'])
+
+    def test_invalid_mute_value_rejected(self):
+        self.store.path.write_text(json.dumps(
+            {'active': 'default', 'profiles': [{'id': 'default', 'name': 'حساب اصلی', 'muted': 'yes'}]}))
+        with self.assertRaises(ValueError):
+            ProfileStore(self.data, self.cache)
